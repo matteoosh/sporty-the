@@ -1,0 +1,14 @@
+{
+  "db": {
+    "host": "prod-db.internal",
+    "port": 5432,
+    "username": "service",
+    "password": "prod-password"
+  },
+  "feature_flags": {
+    "new_checkout": false
+  },
+  "api": {
+    "timeout": 20
+  }
+}
