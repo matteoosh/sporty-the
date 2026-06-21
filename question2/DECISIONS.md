@@ -43,15 +43,20 @@ Why this type:
 
 ## 4) Sequential vs concurrency
 
-I kept top-level task scheduling sequential in `run_all`.
+I kept `run_all` sequential for predictable default behavior and added an optional concurrent path: `run_all_concurrent`.
+
+Concurrent design:
+
+- `AsyncTaskManager` is an async context manager that schedules work with `asyncio`
+- concurrency is bounded by a semaphore (`max_concurrency`, default `10`)
+- each task run is dispatched via `asyncio.to_thread(...)`
+- result ordering is preserved to match input order
 
 Why:
 
-- aligns with existing framework structure and keeps behavior predictable
-- avoids introducing queue/worker orchestration complexity in this iteration
-- retries and timeout semantics stay easy to reason about
-
-Note: each individual attempt runs in its own subprocess for timeout control, but task list execution remains sequential.
+- default path stays simple for operators and debugging
+- concurrent path provides a practical answer for large batches (for example 500 tasks)
+- bounded parallelism avoids unbounded resource contention
 
 ## 5) Behavior after retry exhaustion
 

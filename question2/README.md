@@ -30,6 +30,27 @@ Each `TaskConfig` supports:
 pytest question2/tests -q
 ```
 
+## Concurrent execution for large batches
+
+For higher throughput (for example hundreds of tasks), use the async bounded-concurrency path:
+
+```python
+import asyncio
+
+from question2.executor import TaskConfig, TaskExecutor
+
+executor = TaskExecutor()
+configs = [
+    TaskConfig(task_id=f"job-{i}", task_type="file_check", target="README.md")
+    for i in range(500)
+]
+
+results = asyncio.run(executor.run_all_concurrent(configs, max_concurrency=10))
+print(executor.summary())
+```
+
+`max_concurrency=10` is a safe default and can be tuned per environment.
+
 ## Docker
 
 Build from repository root:

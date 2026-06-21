@@ -15,6 +15,7 @@ You MUST follow the existing patterns unless you justify diverging.
 from __future__ import annotations
 
 import abc
+import asyncio
 import json
 import logging
 import multiprocessing as mp
@@ -34,6 +35,7 @@ from typing import Any
 
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
+        """Serialize log records as JSON with optional task context."""
         log_entry = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "level": record.levelname,
@@ -48,6 +50,7 @@ class JsonFormatter(logging.Formatter):
 
 
 def setup_logging(level: int = logging.INFO) -> logging.Logger:
+    """Configure and return the task executor logger instance."""
     logger = logging.getLogger("task_executor")
     logger.setLevel(level)
     handler = logging.StreamHandler(sys.stdout)
@@ -139,6 +142,7 @@ def register_task(task_type: str):
 
 
 def get_task_class(task_type: str) -> type[BaseTask]:
+    """Resolve a task implementation class from the registry."""
     if task_type not in _task_registry:
         raise ValueError(f"Unknown task type: {task_type}")
     return _task_registry[task_type]
@@ -186,11 +190,13 @@ class FileCheckTask(BaseTask):
     """Validates file presence and optional content substring check."""
 
     def validate(self) -> bool:
+        """Ensure the task has a non-empty filesystem target path."""
         if not self.config.target:
             return False
         return True
 
     def execute(self) -> dict[str, Any]:
+        """Check file existence and optional required content substring."""
         must_contain = self.config.params.get("contains")
         file_path = self.config.target
         if not os.path.exists(file_path):
@@ -248,10 +254,12 @@ class TaskExecutor:
     """Executes tasks with retry and timeout handling."""
 
     def __init__(self, logger: logging.Logger | None = None):
+        """Create an executor with shared logging and result storage."""
         self.logger = logger or setup_logging()
         self.results: list[TaskResult] = []
 
     def _validate_config(self, config: TaskConfig) -> None:
+        """Validate retry/backoff/timeout numeric settings before execution."""
         if config.max_retries < 0:
             raise ValueError("max_retries must be >= 0")
         if config.backoff_seconds < 0:
@@ -264,6 +272,7 @@ class TaskExecutor:
             raise ValueError("timeout_seconds must be > 0")
 
     def _compute_backoff(self, config: TaskConfig, attempt: int) -> float:
+        """Compute exponential backoff delay with bounded additive jitter."""
         base_delay = config.backoff_seconds * (
             config.backoff_multiplier ** (attempt - 1)
         )
@@ -271,6 +280,7 @@ class TaskExecutor:
         return base_delay + jitter
 
     def _execute_once_with_timeout(self, config: TaskConfig) -> dict[str, Any]:
+        """Run one task attempt in a subprocess and enforce timeout."""
         queue: mp.Queue = mp.Queue(maxsize=1)
         process = mp.Process(target=_run_task_in_subprocess, args=(config, queue))
         process.start()
@@ -352,6 +362,14 @@ class TaskExecutor:
             self.results.append(result)
         return self.results
 
+    async def run_all_concurrent(
+        self, configs: list[TaskConfig], max_concurrency: int = 10
+    ) -> list[TaskResult]:
+        """Execute tasks concurrently with bounded parallelism."""
+        async with AsyncTaskManager(self, max_concurrency=max_concurrency) as manager:
+            self.results = await manager.run_all(configs)
+        return self.results
+
     def summary(self) -> dict[str, Any]:
         """Return aggregate task status and retry attempt statistics."""
         total = len(self.results)
@@ -373,6 +391,46 @@ class TaskExecutor:
             "total_attempts": total_attempts,
             "retried_tasks": retried_tasks,
         }
+
+
+class AsyncTaskManager:
+    """Async context manager for bounded concurrent task execution."""
+
+    def __init__(self, executor: TaskExecutor, max_concurrency: int = 10):
+        """Initialize bounded async orchestration for task execution."""
+        if max_concurrency < 1:
+            raise ValueError("max_concurrency must be >= 1")
+        self.executor = executor
+        self.semaphore = asyncio.Semaphore(max_concurrency)
+
+    async def __aenter__(self) -> AsyncTaskManager:
+        """Enter async context manager scope."""
+        return self
+
+    async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        """Exit async context manager scope."""
+        return None
+
+    async def _run_one(
+        self,
+        index: int,
+        config: TaskConfig,
+    ) -> tuple[int, TaskResult]:
+        """Execute one task under semaphore control and keep its index."""
+        async with self.semaphore:
+            result = await asyncio.to_thread(self.executor.run_task, config)
+            return index, result
+
+    async def run_all(self, configs: list[TaskConfig]) -> list[TaskResult]:
+        """Run all tasks concurrently and return results in input order."""
+        indexed_results = await asyncio.gather(
+            *(
+                asyncio.create_task(self._run_one(index, config))
+                for index, config in enumerate(configs)
+            )
+        )
+        indexed_results.sort(key=lambda item: item[0])
+        return [result for _, result in indexed_results]
 
 
 # ============================================================================
