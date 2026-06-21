@@ -51,6 +51,17 @@ print(executor.summary())
 
 `max_concurrency=10` is a safe default and can be tuned per environment.
 
+## Real-world 100-item batch example
+
+A sample line-delimited catalog is included at `question2/examples/catalog_100_items.txt`.
+You can execute 100 checks concurrently with:
+
+```bash
+python -m question2.examples.real_world_batch
+```
+
+The script runs 100 `file_check` tasks with `max_concurrency=10` and prints timing plus summary metrics.
+
 ## Docker
 
 Build from repository root:
