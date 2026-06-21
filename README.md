@@ -24,6 +24,13 @@ python -m question1.cli \
 
 See `question1/README.md` for full usage details.
 
+Docker (Question 1):
+
+```bash
+docker build -f question1/Dockerfile -t question1-resolver .
+docker run --rm question1-resolver
+```
+
 ## Run Question 2
 
 ```bash
