@@ -1,6 +1,9 @@
 # Senior Python Engineer Take-Home
 
-This repository currently includes a complete implementation for **Question 1: Configuration Conflict Resolver**.
+This repository includes complete implementations for:
+
+- **Question 1: Configuration Conflict Resolver**
+- **Question 2: Task Executor Extensions**
 
 ## Setup
 
@@ -21,8 +24,23 @@ python -m question1.cli \
 
 See `question1/README.md` for full usage details.
 
+## Run Question 2
+
+```bash
+python -m question2.executor
+```
+
+See `question2/README.md` for full usage details.
+
+Docker (Question 2):
+
+```bash
+docker build -f question2/Dockerfile -t question2-executor .
+docker run --rm question2-executor
+```
+
 ## Tests
 
 ```bash
-pytest question1/tests -q
+pytest question1/tests question2/tests -q
 ```
